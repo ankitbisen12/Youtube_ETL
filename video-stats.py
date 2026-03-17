@@ -3,12 +3,11 @@ import json
 import os
 from dotenv import load_dotenv
 from datetime import date
+from helper.variable import CHANNEL_HANDLE,MAX_Results
 
 load_dotenv(dotenv_path="./.env")
 
-CHANNEL_HANDLE = "MrBeast"
 API_KEY = os.getenv("API_KEY")
-MAX_Results = 50
 
 def get_data(URL):
     response = requests.get(URL)
@@ -16,6 +15,28 @@ def get_data(URL):
     data = response.json()
     return data
 
+def load_state():
+    file_path = "./helper/state.json"
+
+    if not os.path.exists(file_path):
+        return {"last_published_at": None}
+
+    try:
+        with open(file_path, "r") as f:
+            content = f.read().strip()
+
+            if not content:
+                return {"last_published_at": None}
+
+            return json.loads(content)
+
+    except json.JSONDecodeError:
+        print("state.json is corrupted. Resetting state...")
+        return {"last_published_at": None}
+    
+def save_state(last_published_at):
+    with open("./helper/state.json", "w") as f:
+        json.dump({"last_published_at": last_published_at}, f)
 
 def get_channel_playlist_id():
     try:
@@ -63,35 +84,53 @@ def get_video_ids_from_playlist(playlist_id):
     except requests.exceptions.RequestException as e:
         raise e
 
-
 def get_videos_data(video_ids):
-    extracted_video_data =[]
-    URL = f"https://youtube.googleapis.com/youtube/v3/videos?part=contentDetails&part=statistics&part=snippet&id=0e3GPea1Tyg&key={API_KEY}"
-    
+    extracted_video_data = []
+    state = load_state()
+    last_published = state.get("last_published_at")
+
+    latest_timestamp = last_published
+
     def batch_list(lst,batch_size):
         for video_id in range(0, len(lst), batch_size):
             yield lst[video_id:video_id + batch_size]
-    try:
-        for batch in batch_list(video_ids,MAX_Results):
-            video_ids_str = ",".join(batch)
-            URL = f"https://youtube.googleapis.com/youtube/v3/videos?part=contentDetails&part=statistics&part=snippet&id={video_ids_str}&key={API_KEY}"
-            data = get_data(URL)
+        
+        try:
+            for batch in batch_list(video_ids, MAX_Results):
+                video_ids_str = ",".join(batch)
+                URL = f"https://youtube.googleapis.com/youtube/v3/videos?part=contentDetails&part=statistics&part=snippet&id={video_ids_str}&key={API_KEY}"
+                
+                data = get_data(URL)
 
-            for item in data.get("items", []):
-                video_data = {
-                    "videoId": item["id"],
-                    "title": item["snippet"]["title"],
-                    "publishedAt": item["snippet"]["publishedAt"],
-                    "duration": item["contentDetails"]["duration"],
-                    "viewCount": item["statistics"].get("viewCount", None),
-                    "likeCount": item["statistics"].get("likeCount", None),
-                    "commentCount": item["statistics"].get("commentCount", None)
-                }
-                extracted_video_data.append(video_data)
-        return extracted_video_data
+                for item in data.get("items", []):
+                    published_at = item["snippet"]["publishedAt"]
 
-    except requests.exceptions.RequestException as e:
-        raise e
+                    if published_at <= last_published:
+                        continue
+
+                    video_data = {
+                        "videoId": item["id"],
+                        "title": item["snippet"]["title"],
+                        "publishedAt": item["snippet"]["publishedAt"],
+                        "duration": item["contentDetails"]["duration"],
+                        "viewCount": item["statistics"].get("viewCount"),
+                        "likeCount": item["statistics"].get("likeCount"),
+                        "commentCount": item["statistics"].get("commentCount")
+                    }
+
+                    extracted_video_data.append(video_data)
+
+                    if not latest_timestamp or published_at > latest_timestamp:
+                        latest_timestamp = published_at
+        except requests.exceptions.RequestException as e:
+            raise e
+        
+
+    if latest_timestamp:
+        save_state(latest_timestamp)
+
+    return extracted_video_data
+
 
 def save_to_json(extracted_data):
     file_path = f"./data/YT_video_data_{date.today()}.json"

@@ -1,0 +1,28 @@
+# def get_videos_data(video_ids):
+#     extracted_video_data =[]
+#     URL = f"https://youtube.googleapis.com/youtube/v3/videos?part=contentDetails&part=statistics&part=snippet&id=0e3GPea1Tyg&key={API_KEY}"
+    
+#     def batch_list(lst,batch_size):
+#         for video_id in range(0, len(lst), batch_size):
+#             yield lst[video_id:video_id + batch_size]
+#     try:
+#         for batch in batch_list(video_ids,MAX_Results):
+#             video_ids_str = ",".join(batch)
+#             URL = f"https://youtube.googleapis.com/youtube/v3/videos?part=contentDetails&part=statistics&part=snippet&id={video_ids_str}&key={API_KEY}"
+#             data = get_data(URL)
+
+#             for item in data.get("items", []):
+#                 video_data = {
+#                     "videoId": item["id"],
+#                     "title": item["snippet"]["title"],
+#                     "publishedAt": item["snippet"]["publishedAt"],
+#                     "duration": item["contentDetails"]["duration"],
+#                     "viewCount": item["statistics"].get("viewCount", None),
+#                     "likeCount": item["statistics"].get("likeCount", None),
+#                     "commentCount": item["statistics"].get("commentCount", None)
+#                 }
+#                 extracted_video_data.append(video_data)
+#         return extracted_video_data
+
+#     except requests.exceptions.RequestException as e:
+#         raise e
